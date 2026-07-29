@@ -116,8 +116,19 @@ function M.on_gui_opened(event)
   end
 
   local player = game.get_player(event.player_index)
-  if player then
-    player.opened = nil
+  if not player then
+    return
+  end
+
+  -- Suppress the native assembling-machine GUI (the mod auto-assigns recipes,
+  -- so the player doesn't need to pick one) and open the status GUI instead.
+  player.opened = nil
+
+  local brain = Gui.get_brain_for_player(player)
+  if brain then
+    Gui.open_status_gui(player, brain)
+  else
+    player.print({"logistic-nexus.status-gui-no-network"})
   end
 end
 
