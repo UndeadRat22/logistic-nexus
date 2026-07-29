@@ -795,6 +795,8 @@ function M.assignment_delivery_progress(requester, ingredients)
   local incoming = 0
   local uncovered = {}
 
+  local incoming_counts = Network.delivery_counts(point)
+
   for _, ingredient in pairs(ingredients or {}) do
     local required = Util.ingredient_count(ingredient)
     if not required then
@@ -806,12 +808,9 @@ function M.assignment_delivery_progress(requester, ingredients)
       return present, incoming, uncovered
     end
     local quality = ingredient.quality or "normal"
+    local key = Util.item_key(ingredient.name, quality)
     local in_chest = M.requester_item_count(requester, ingredient.name, quality)
-    local on_the_way = Network.targeted_delivery_count(
-      point,
-      ingredient.name,
-      quality
-    )
+    local on_the_way = incoming_counts[key] or 0
     present = present + math.min(required, in_chest)
     incoming = incoming + math.min(math.max(0, required - in_chest), on_the_way)
 

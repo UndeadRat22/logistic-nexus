@@ -121,8 +121,45 @@ function M.get_requester_owner_inventory_index(owner)
   end
 end
 
+-- Character owners have multiple relevant inventories: the main trunk
+-- plus equipped guns, ammo, and armor. Personal logistic requests for
+-- these items should count what's already equipped, not just what's
+-- sitting in the main inventory. Without this, the mall over-requests
+-- ammunition, guns, and armor that the player already has equipped.
+local CHARACTER_INVENTORY_INDICES = {
+  defines.inventory.character_main,
+  defines.inventory.character_guns,
+  defines.inventory.character_ammo,
+  defines.inventory.character_armor
+}
+
+local function add_inventory_contents(counts, owner, inventory_index)
+  local ok, inventory = pcall(function()
+    return owner.get_inventory(inventory_index)
+  end)
+
+  if not (ok and inventory and inventory.valid) then
+    return
+  end
+
+  for _, item in pairs(inventory.get_contents() or {}) do
+    local quality = Util.quality_name(item.quality)
+    local key = Util.item_key(item.name, quality)
+    counts[key] = (counts[key] or 0) + (item.count or 0)
+  end
+end
+
 function M.get_requester_owner_item_count(owner, name, quality)
   local item = Util.item_id(name, quality)
+
+  if owner.type == "character" then
+    local total = 0
+    for _, index in ipairs(CHARACTER_INVENTORY_INDICES) do
+      total = total + M.get_item_count_from_inventory(owner, index, item)
+    end
+    return total
+  end
+
   local inventory_index = M.get_requester_owner_inventory_index(owner)
   return M.get_item_count_from_inventory(owner, inventory_index, item)
 end
@@ -133,20 +170,15 @@ function M.get_requester_owner_contents(owner)
     return contents
   end
 
-  local inventory_index = M.get_requester_owner_inventory_index(owner)
-  local ok, inventory = pcall(function()
-    return owner.get_inventory(inventory_index)
-  end)
-
-  if not (ok and inventory and inventory.valid) then
+  if owner.type == "character" then
+    for _, index in ipairs(CHARACTER_INVENTORY_INDICES) do
+      add_inventory_contents(contents, owner, index)
+    end
     return contents
   end
 
-  for _, item in pairs(inventory.get_contents() or {}) do
-    local quality = Util.quality_name(item.quality)
-    local key = Util.item_key(item.name, quality)
-    contents[key] = (contents[key] or 0) + (item.count or 0)
-  end
+  local inventory_index = M.get_requester_owner_inventory_index(owner)
+  add_inventory_contents(contents, owner, inventory_index)
 
   return contents
 end
@@ -170,6 +202,23 @@ function M.targeted_delivery_count(point, name, quality)
   end
 
   return count
+end
+
+-- Bulk variant: returns a {item_key = count} table of all targeted
+-- deliveries for the point at once. Use this when checking multiple
+-- items against the same point to avoid re-iterating
+-- targeted_items_deliver for every lookup.
+function M.delivery_counts(point)
+  local counts = {}
+  for _, item in pairs(point and point.targeted_items_deliver or {}) do
+    local item_quality = type(item.quality) == "string"
+        and item.quality
+        or (item.quality and item.quality.name)
+        or "normal"
+    local key = Util.item_key(item.name, item_quality)
+    counts[key] = (counts[key] or 0) + (item.count or 0)
+  end
+  return counts
 end
 
 ------------------------------------------------------------

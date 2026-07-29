@@ -1,3 +1,9 @@
+Version: 1.2.3
+Date: 2026-07-29
+  Bugfixes:
+    - Fixed personal logistic requests over-counting for characters: equipped guns, ammunition, and armor are now counted as items already owned. Previously only the main inventory was checked, so the mall would over-request ammo, guns, and armor the player already had equipped.
+    - Optimized delivery counting: bulk-read targeted deliveries once per requester point instead of re-iterating per item. Reduces redundant work in construction shortage collection and workshop delivery progress checks.
+
 Version: 1.2.2
 Date: 2026-07-29
   Bugfixes:
