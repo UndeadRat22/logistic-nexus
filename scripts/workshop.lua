@@ -1168,10 +1168,14 @@ function tick_crafting_step(workshop_data, assignment, brain)
     return "working"
   end
 
-  -- Stall detection: if the step index hasn't advanced for a while,
-  -- the workshop is stuck producing intermediate items without
-  -- completing the final product. This happens when supply fluctuates
-  -- and the workshop keeps crafting partial intermediates.
+  -- Stall detection: if the step index hasn't advanced for a while AND
+  -- the workshop isn't making crafting progress, it's stuck — either
+  -- crafting partial intermediates without completing the final product
+  -- (supply fluctuation) or waiting on ingredients that will never arrive.
+  --
+  -- We skip the stall if crafting_progress > 0 because a slow recipe
+  -- (e.g. Bob's Mods alloys with energy > 40s) is legitimately still
+  -- crafting and should not be falsely flagged as stalled.
   local CRAFTING_STALL_TICKS = 2400  -- 40 seconds at normal speed
   local current_step = assignment.current_step_index or 0
   assignment.last_step_check = assignment.last_step_check or current_step
@@ -1180,9 +1184,17 @@ function tick_crafting_step(workshop_data, assignment, brain)
   if current_step ~= assignment.last_step_check then
     assignment.last_step_check = current_step
     assignment.step_stall_tick = game.tick
-  elseif game.tick - assignment.step_stall_tick >= CRAFTING_STALL_TICKS then
-    dbg(workshop_data, assignment, "STALL DETECTED: step=" .. current_step .. " stall_ticks=" .. (game.tick - assignment.step_stall_tick))
-    M.abandon_waiting_assignment(workshop_data, assignment, {reason = "crafting-stall", item = assignment.item})
+  elseif (workshop.crafting_progress or 0) <= 0
+      and game.tick - assignment.step_stall_tick >= CRAFTING_STALL_TICKS then
+    -- Report the current step's item as blocked, not the top-level target.
+    -- The top-level item (assignment.item) is what the player wants; the
+    -- current step's item is what actually can't complete. Blocking the
+    -- correct item prevents the brain from retrying the same failing
+    -- intermediate in an infinite loop.
+    local blocked_item = (assignment.current_step and assignment.current_step.item)
+      or assignment.item
+    dbg(workshop_data, assignment, "STALL DETECTED: step=" .. current_step .. " stall_ticks=" .. (game.tick - assignment.step_stall_tick) .. " blocked_item=" .. blocked_item)
+    M.abandon_waiting_assignment(workshop_data, assignment, {reason = "crafting-stall", item = blocked_item})
     return "idle"
   end
 

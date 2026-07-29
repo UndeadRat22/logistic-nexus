@@ -721,3 +721,139 @@ describe("tick_workshop_worker fallback preserves internal inventory", function(
     assert.is_nil(workshop_data.assignment)
   end)
 end)
+
+describe("crafting stall detection (RC-5)", function()
+  local Util = require("scripts.util")
+  local C = require("scripts.constants")
+
+  local function make_entity(opts)
+    opts = opts or {}
+    local finished = opts.products_finished or 0
+    local progress = opts.crafting_progress or 0
+    return {
+      valid = true,
+      name = C.WORKSHOP_NAME,
+      unit_number = 1,
+      position = {x = 0, y = 0},
+      products_finished = finished,
+      crafting_progress = progress,
+      get_recipe = function() return nil, nil end,
+      set_recipe = function() return {} end,
+      get_output_inventory = function()
+        return {
+          valid = true,
+          is_empty = function() return true end,
+          get_contents = function() return {} end
+        }
+      end,
+      insert = function() return 0 end,
+      surface = {spill_item_stack = function() end}
+    }
+  end
+
+  local function make_requester()
+    return {
+      valid = true,
+      name = C.REQUESTER_NAME,
+      get_inventory = function()
+        return {
+          valid = true,
+          is_empty = function() return true end,
+          get_contents = function() return {} end,
+          remove = function() return 0 end
+        }
+      end
+    }
+  end
+
+  local function make_provider()
+    return {
+      valid = true,
+      name = C.PROVIDER_NAME,
+      insert = function() return 0 end
+    }
+  end
+
+  local function make_workshop_data(opts)
+    opts = opts or {}
+    local entity = opts.entity or make_entity(opts)
+    return {
+      entity = entity,
+      companions = opts.companions or {
+        requester = make_requester(),
+        provider = make_provider()
+      },
+      assignment = opts.assignment
+    }
+  end
+
+  it("does not stall when crafting_progress is actively advancing", function()
+    -- A workshop crafting a slow recipe (e.g. 50s energy) should NOT be
+    -- considered stalled just because 40s have elapsed. The flat timeout
+    -- false-triggers on slow recipes. The stall should only fire when
+    -- products_finished hasn't advanced AND crafting_progress is stuck at 0.
+    local entity = make_entity{
+      products_finished = 0,
+      crafting_progress = 0.5  -- actively crafting, halfway through
+    }
+    local workshop_data = make_workshop_data{
+      entity = entity,
+      assignment = {
+        state = "crafting_step",
+        item = "iron-gear-wheel",
+        quality = "normal",
+        current_step_index = 1,
+        last_step_check = 1,
+        step_stall_tick = game.tick - 3000,  -- 50s ago, past the 2400 threshold
+        baseline_products_finished = 0,
+        recorded_products_finished = 0,
+        step_target_finished = 1,
+        internal_inventory = {}
+      }
+    }
+
+    local state = Workshop.tick_workshop_worker(workshop_data, {})
+
+    assert.are.equal("working", state,
+      "workshop should not be stalled when crafting_progress is advancing")
+    assert.is_not_nil(workshop_data.assignment,
+      "assignment should not be abandoned when actively crafting")
+  end)
+
+  it("reports the current step's item as blocked, not the top-level item", function()
+    -- When a stall is detected, the blocked item should be the item
+    -- being crafted in the current step (the intermediate that can't
+    -- complete), not the top-level target item. This ensures the brain
+    -- blocks the correct item from being re-attempted.
+    local entity = make_entity{
+      products_finished = 0,
+      crafting_progress = 0  -- not progressing
+    }
+    local workshop_data = make_workshop_data{
+      entity = entity,
+      assignment = {
+        state = "crafting_step",
+        item = "red-circuit",          -- top-level target
+        quality = "normal",
+        current_step_index = 2,
+        current_step = {
+          item = "cobalt-steel-plate",  -- the intermediate that's stuck
+          recipe_name = "cobalt-steel-plate"
+        },
+        last_step_check = 2,
+        step_stall_tick = game.tick - 3000,  -- past threshold
+        baseline_products_finished = 0,
+        recorded_products_finished = 0,
+        step_target_finished = 1,
+        internal_inventory = {}
+      }
+    }
+
+    Workshop.tick_workshop_worker(workshop_data, {})
+
+    assert.is_nil(workshop_data.assignment,
+      "assignment should be abandoned on stall")
+    assert.are.equal("cobalt-steel-plate", workshop_data.last_blocked_item,
+      "stall should report the current step's item, not the top-level target")
+  end)
+end)
