@@ -237,4 +237,82 @@ describe("planner", function()
       assert.are.equal(2, plan.requests[1].amount)
     end)
   end)
+
+  describe("excluded_items (RC-2)", function()
+    it("blocks intermediate ingredients excluded by circuit signal", function()
+      -- When an item is in excluded_items, the planner should refuse to
+      -- craft it as an intermediate ingredient, not just as a top-level
+      -- target. This simulates the user adding "cobalt-steel-plate" to
+      -- the circuit combinator and expecting it to never be crafted
+      -- internally — even when it's an intermediate for red-circuit.
+      local recipes = {
+        ["advanced-circuit"] = make_recipe({
+          name = "advanced-circuit",
+          ingredients = {
+            {type = "item", name = "electronic-circuit", amount = 2},
+            {type = "item", name = "plastic-bar", amount = 2}
+          }
+        }),
+        ["electronic-circuit"] = make_recipe({
+          name = "electronic-circuit",
+          ingredients = {{type = "item", name = "iron-plate", amount = 1}}
+        }),
+        ["iron-plate"] = make_recipe({
+          name = "iron-plate",
+          ingredients = {{type = "item", name = "iron-ore", amount = 1}}
+        }),
+        ["plastic-bar"] = make_recipe({
+          name = "plastic-bar",
+          ingredients = {{type = "item", name = "coal", amount = 1}}
+        })
+      }
+      network_available = {["iron-ore"] = 10, ["coal"] = 10}
+
+      -- Exclude "plastic-bar" — it should not be crafted as intermediate
+      local plan, blocked = Planner.build_internal_craft_plan(
+        make_workshop(),
+        make_network(recipes),
+        "advanced-circuit",
+        "normal",
+        {recipe_choices = {}, raw_supply_counts = {}},
+        {excluded_items = {["plastic-bar"] = true}}
+      )
+
+      assert.is_nil(plan, "plan should be nil when an intermediate is excluded")
+      assert.is_not_nil(blocked, "should return a blocked reason")
+      assert.are.equal("excluded", blocked.reason)
+      assert.are.equal("plastic-bar", blocked.item)
+    end)
+
+    it("does not craft excluded items even when available in network", function()
+      -- Even if the excluded item is available in the logistic network,
+      -- it should not be requested or crafted.
+      local recipes = {
+        ["iron-gear-wheel"] = make_recipe({
+          name = "iron-gear-wheel",
+          ingredients = {{type = "item", name = "iron-plate", amount = 2}}
+        }),
+        ["iron-plate"] = make_recipe({
+          name = "iron-plate",
+          ingredients = {{type = "item", name = "iron-ore", amount = 1}}
+        })
+      }
+      -- iron-plate is in the network AND has a recipe, but it's excluded
+      network_available = {["iron-plate"] = 100, ["iron-ore"] = 100}
+
+      local plan, blocked = Planner.build_internal_craft_plan(
+        make_workshop(),
+        make_network(recipes),
+        "iron-gear-wheel",
+        "normal",
+        {recipe_choices = {}, raw_supply_counts = {}},
+        {excluded_items = {["iron-plate"] = true}}
+      )
+
+      assert.is_nil(plan, "plan should be nil when intermediate is excluded")
+      assert.is_not_nil(blocked)
+      assert.are.equal("excluded", blocked.reason)
+      assert.are.equal("iron-plate", blocked.item)
+    end)
+  end)
 end)

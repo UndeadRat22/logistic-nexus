@@ -203,7 +203,8 @@ function M.choose_independent_job(brain, workshop_data, network, candidates, sup
       network,
       candidate,
       supply_budget,
-      max_batches
+      max_batches,
+      controls.excluded_items
     )
 
     if plan then

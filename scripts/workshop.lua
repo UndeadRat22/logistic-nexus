@@ -8,6 +8,7 @@ local Companions = require("scripts.companions")
 local Construction = require("scripts.construction")
 local Planner = require("scripts.planner")
 local Network = require("scripts.network")
+local WorkshopCircuit = require("scripts.workshop_circuit")
 
 local M = {}
 
@@ -838,6 +839,7 @@ function M.replan_waiting_assignment(
     return false, {reason = "no-network"}
   end
 
+  local controls = WorkshopCircuit.read_workshop_circuit_controls(workshop_data.entity)
   brain.raw_supply_counts = {}
   local plan, blocked = Planner.build_internal_craft_plan(
     workshop_data.entity,
@@ -848,7 +850,8 @@ function M.replan_waiting_assignment(
     {
       local_counts = Network.requester_planning_counts(requester, true),
       supply_budget = supply_budget,
-      max_batches = assignment.batch_count or 1
+      max_batches = assignment.batch_count or 1,
+      excluded_items = controls.excluded_items
     }
   )
 
@@ -903,6 +906,7 @@ function M.refresh_assignment_plan_from_internal(
     return false, {reason = "no-network"}
   end
 
+  local controls = WorkshopCircuit.read_workshop_circuit_controls(workshop_data.entity)
   brain.raw_supply_counts = {}
   local plan, blocked = Planner.build_internal_craft_plan(
     workshop_data.entity,
@@ -913,7 +917,8 @@ function M.refresh_assignment_plan_from_internal(
     {
       local_counts = Network.requester_planning_counts(requester, true),
       internal_counts = assignment.internal_inventory,
-      max_batches = assignment.batch_count or 1
+      max_batches = assignment.batch_count or 1,
+      excluded_items = controls.excluded_items
     }
   )
 
@@ -1279,7 +1284,6 @@ function M.tick_workshop_worker(workshop_data, brain)
 end
 
 -- Re-export circuit controls for backward compatibility.
-local WorkshopCircuit = require("scripts.workshop_circuit")
 M.read_workshop_circuit_controls = WorkshopCircuit.read_workshop_circuit_controls
 
 return M

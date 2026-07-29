@@ -64,6 +64,7 @@ local function build_plan_for_batches(
   local requests = {}
   local network_used = {}
   local steps = {}
+  local excluded_items = options.excluded_items or {}
 
   local function available_for(name, item_quality)
     local key = Util.item_key(name, item_quality)
@@ -104,6 +105,13 @@ local function build_plan_for_batches(
       return 0
     end
 
+    -- If this item is excluded by circuit signal, we cannot request it
+    -- from the network (the user explicitly blocked it).
+    if excluded_items[name] then
+      log_trace(level, "BLOCKED: item " .. name .. " is excluded by circuit signal")
+      return amount
+    end
+
     local local_available = remaining_local[key] or 0
     local local_used = math.min(local_available, amount)
 
@@ -138,6 +146,16 @@ local function build_plan_for_batches(
   local plan_item
 
   local function append_recipe_steps(name, amount, item_quality, trail, level)
+    -- If this item is excluded by circuit signal, refuse to craft it
+    -- as an intermediate ingredient.
+    if excluded_items[name] then
+      log_trace(level, "BLOCKED: item " .. name .. " is excluded by circuit signal")
+      return false, {
+        reason = "excluded",
+        item = name
+      }
+    end
+
     local child_recipe, child_product_amount = Recipes.cached_recipe_for_item(
       brain,
       workshop,
@@ -378,7 +396,7 @@ function M.apply_supply_use(supply_budget, network_used)
   end
 end
 
-function M.build_candidate_plan(brain, workshop_data, network, candidate, supply_budget, max_batches)
+function M.build_candidate_plan(brain, workshop_data, network, candidate, supply_budget, max_batches, excluded_items)
   local requester = workshop_data.companions and workshop_data.companions.requester
   local plan, blocked = M.build_internal_craft_plan(
     workshop_data.entity,
@@ -389,7 +407,8 @@ function M.build_candidate_plan(brain, workshop_data, network, candidate, supply
     {
       local_counts = Network.requester_planning_counts(requester, true),
       supply_budget = supply_budget,
-      max_batches = max_batches
+      max_batches = max_batches,
+      excluded_items = excluded_items
     }
   )
 
