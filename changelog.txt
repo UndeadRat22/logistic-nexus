@@ -1,3 +1,14 @@
+Version: 1.2.2
+Date: 2026-07-29
+  Bugfixes:
+    - Fixed chronic workshop stalling: the flat 40-second stall timeout no longer false-triggers on slow recipes (e.g. Bob's Mods alloys with energy > 40s). The stall check now skips when crafting_progress > 0, only firing when the workshop is genuinely stuck with zero progress.
+    - Fixed wrong-item blocking on stall: when a stall is detected, the blocked item is now the current step's intermediate ingredient (e.g. "cobalt-steel-plate"), not the top-level target (e.g. "red-circuit"). This prevents the brain from blocking the wrong item and creating an infinite retry loop.
+    - Fixed GUI not openable: clicking a workshop now opens the Logistic Nexus status GUI instead of unconditionally suppressing it. Previously player.opened was set to nil, killing the native GUI before it could render.
+    - Fixed circuit exclusion not blocking intermediate ingredients: items excluded via circuit combinator signals are now blocked everywhere in the crafting plan, not just as top-level shortage candidates. The exclusion set is threaded through the planner so intermediates like "cobalt-steel-plate" are never crafted internally when blocked.
+    - Removed redundant inventory flush logic in abandon_waiting_assignment (now handled by reset_workshop_assignment since v1.2.1).
+  Features:
+    - Implemented the 'logistic-nexus-excluded-categories' startup setting: players can now block entire item subgroups by listing comma-separated subgroup names. Factorio 2.0 circuit networks cannot carry item-subgroup signals, so this setting is the mechanism for subgroup-level blocking.
+
 Version: 1.2.1
 Date: 2026-07-29
   Bugfixes:
