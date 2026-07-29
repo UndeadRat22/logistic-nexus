@@ -215,3 +215,170 @@ describe("choose_independent_job respects circuit exclusion", function()
     assert.is_nil(plan)
   end)
 end)
+
+describe("read_workshop_circuit_controls: excluded subgroups (RC-3)", function()
+  -- Factorio 2.0 circuit networks cannot carry item-subgroup signals
+  -- (SignalIDType only supports item, fluid, virtual, recipe, entity,
+  -- space-location, asteroid-chunk, quality). The mod's startup setting
+  -- 'logistic-nexus-excluded-categories' was defined in settings.lua but
+  -- never implemented — it's dead code. This test verifies the setting
+  -- is parsed and merged into excluded_items.
+
+  local WorkshopCircuit = require("scripts.workshop_circuit")
+
+  local function make_entity(signals)
+    return {
+      valid = true,
+      name = "logistic-nexus-workshop",
+      unit_number = 1,
+      get_signals = function()
+        return signals or {}
+      end
+    }
+  end
+
+  before_each(function()
+    _G.prototypes = _G.prototypes or {}
+    _G.prototypes.item = _G.prototypes.item or {}
+    _G.prototypes["item-group"] = _G.prototypes["item-group"] or {}
+    _G.prototypes["item-subgroup"] = _G.prototypes["item-subgroup"] or {}
+  end)
+
+  after_each(function()
+    _G.settings = nil
+  end)
+
+  it("excludes all items in a subgroup listed in the startup setting", function()
+    -- Simulate: subgroup 'intermediate-products' contains iron-plate and copper-plate
+    _G.prototypes["item-subgroup"]["intermediate-products"] = {
+      name = "intermediate-products",
+      group = {name = "intermediate-products"}
+    }
+    _G.prototypes.item["iron-plate"] = {
+      name = "iron-plate",
+      type = "item",
+      subgroup = {name = "intermediate-products"}
+    }
+    _G.prototypes.item["copper-plate"] = {
+      name = "copper-plate",
+      type = "item",
+      subgroup = {name = "intermediate-products"}
+    }
+    _G.prototypes.item["iron-ore"] = {
+      name = "iron-ore",
+      type = "item",
+      subgroup = {name = "raw-material"}
+    }
+
+    _G.settings = {
+      startup = {
+        ["logistic-nexus-excluded-categories"] = {
+          value = "intermediate-products"
+        }
+      }
+    }
+
+    local controls = WorkshopCircuit.read_workshop_circuit_controls(make_entity())
+
+    assert.is_true(controls.excluded_items["iron-plate"],
+      "iron-plate should be excluded (in blocked subgroup)")
+    assert.is_true(controls.excluded_items["copper-plate"],
+      "copper-plate should be excluded (in blocked subgroup)")
+    assert.is_nil(controls.excluded_items["iron-ore"],
+      "iron-ore should NOT be excluded (different subgroup)")
+  end)
+
+  it("supports multiple comma-separated subgroups", function()
+    _G.prototypes["item-subgroup"]["intermediate-products"] = {
+      name = "intermediate-products",
+      group = {name = "intermediate-products"}
+    }
+    _G.prototypes["item-subgroup"]["raw-material"] = {
+      name = "raw-material",
+      group = {name = "raw-material"}
+    }
+    _G.prototypes.item["iron-plate"] = {
+      name = "iron-plate",
+      type = "item",
+      subgroup = {name = "intermediate-products"}
+    }
+    _G.prototypes.item["iron-ore"] = {
+      name = "iron-ore",
+      type = "item",
+      subgroup = {name = "raw-material"}
+    }
+    _G.prototypes.item["coal"] = {
+      name = "coal",
+      type = "item",
+      subgroup = {name = "other"}
+    }
+
+    _G.settings = {
+      startup = {
+        ["logistic-nexus-excluded-categories"] = {
+          value = "intermediate-products, raw-material"
+        }
+      }
+    }
+
+    local controls = WorkshopCircuit.read_workshop_circuit_controls(make_entity())
+
+    assert.is_true(controls.excluded_items["iron-plate"])
+    assert.is_true(controls.excluded_items["iron-ore"])
+    assert.is_nil(controls.excluded_items["coal"])
+  end)
+
+  it("merges subgroup exclusions with circuit signal exclusions", function()
+    _G.prototypes["item-subgroup"]["intermediate-products"] = {
+      name = "intermediate-products",
+      group = {name = "intermediate-products"}
+    }
+    _G.prototypes.item["iron-plate"] = {
+      name = "iron-plate",
+      type = "item",
+      subgroup = {name = "intermediate-products"}
+    }
+    _G.prototypes.item["copper-plate"] = {
+      name = "copper-plate",
+      type = "item",
+      subgroup = {name = "other"}
+    }
+
+    _G.settings = {
+      startup = {
+        ["logistic-nexus-excluded-categories"] = {
+          value = "intermediate-products"
+        }
+      }
+    }
+
+    -- Circuit signal also blocks copper-plate directly
+    local entity = make_entity({
+      {
+        signal = {type = "item", name = "copper-plate"},
+        count = 1
+      }
+    })
+
+    local controls = WorkshopCircuit.read_workshop_circuit_controls(entity)
+
+    assert.is_true(controls.excluded_items["iron-plate"],
+      "iron-plate excluded via subgroup setting")
+    assert.is_true(controls.excluded_items["copper-plate"],
+      "copper-plate excluded via circuit signal")
+  end)
+
+  it("handles empty setting gracefully", function()
+    _G.settings = {
+      startup = {
+        ["logistic-nexus-excluded-categories"] = {
+          value = ""
+        }
+      }
+    }
+
+    local controls = WorkshopCircuit.read_workshop_circuit_controls(make_entity())
+
+    assert.are.same({}, controls.excluded_items)
+  end)
+end)
