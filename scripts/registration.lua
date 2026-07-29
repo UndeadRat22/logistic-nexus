@@ -85,6 +85,14 @@ function M.unregister_workshop(entity, destroy_workshop)
   end
 
   local workshop_data = storage.workshops[entity.unit_number]
+
+  -- Flush all inventories to the provider before destroying companions.
+  -- Without this, mining the workshop destroys the provider chest and
+  -- any items inside it (output, internal, requester, input) are lost.
+  if workshop_data then
+    Workshop.flush_workshop_inventories(workshop_data)
+  end
+
   Status.destroy_goal_sprite(workshop_data)
   Companions.destroy_companions(workshop_data)
   storage.workshops[entity.unit_number] = nil

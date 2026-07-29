@@ -562,6 +562,29 @@ end
 
 function M.reset_workshop_assignment(workshop_data)
   local requester = workshop_data.companions and workshop_data.companions.requester
+  local assignment = workshop_data.assignment
+
+  -- Collect any items still in the workshop's output inventory and flush
+  -- the internal inventory to the provider before resetting. Without
+  -- this, crafted items can be stranded in the assembling machine's
+  -- output slot when the assignment is reset (e.g. after stall
+  -- detection or when draining completes). The workshop would then
+  -- show as idle but be permanently blocked by a full output
+  -- inventory, and the items would be lost if the player mines it.
+  if assignment then
+    M.collect_workshop_output_to_internal(workshop_data, assignment)
+    if assignment.internal_inventory then
+      M.output_internal_inventory(workshop_data, assignment)
+    end
+  end
+
+  -- Clear the recipe so the workshop doesn't continue crafting with
+  -- leftover ingredients (especially relevant for fractional-amount
+  -- recipes from mods like Bob's, where ceil(0.87)=1 is inserted but
+  -- only 0.87 is consumed per craft, leaving fractional remainders
+  -- that accumulate and trigger rogue crafts after reset).
+  M.set_workshop_recipe(workshop_data, nil)
+
   if requester and requester.valid then
     Companions.clear_requester_requests(requester)
   end
@@ -578,6 +601,101 @@ function M.reset_workshop_assignment(workshop_data)
   workshop_data.current_construction_reserved = 0
   workshop_data.waiting_for_clear = nil
   Status.destroy_goal_sprite(workshop_data)
+end
+
+function M.flush_workshop_inventories(workshop_data)
+  -- Flush all item inventories from the workshop entity, its requester,
+  -- and any active assignment's internal_inventory into the provider.
+  -- Used before destroying companions (e.g. on mining) so the player
+  -- doesn't lose items trapped inside.
+  local workshop = workshop_data and workshop_data.entity
+  if not (workshop and workshop.valid) then
+    return
+  end
+
+  local assignment = workshop_data.assignment
+  if assignment then
+    M.collect_workshop_output_to_internal(workshop_data, assignment)
+    if assignment.internal_inventory then
+      M.output_internal_inventory(workshop_data, assignment)
+    end
+  end
+
+  -- Move items from the workshop's raw output inventory directly to the
+  -- provider, bypassing internal_inventory (covers items crafted after
+  -- the assignment was already nil).
+  local output_inv = workshop.get_output_inventory()
+  if output_inv and output_inv.valid then
+    for _, item in pairs(output_inv.get_contents() or {}) do
+      local count = item.count or 0
+      if item.name and count > 0 then
+        local quality = Util.quality_name(item.quality)
+        local removed = output_inv.remove({
+          name = item.name,
+          count = count,
+          quality = quality
+        })
+        if removed > 0 then
+          M.insert_or_spill_item(workshop_data, {
+            name = item.name,
+            count = removed,
+            quality = quality
+          })
+        end
+      end
+    end
+  end
+
+  -- Move items from the requester chest to the provider.
+  local requester = workshop_data.companions and workshop_data.companions.requester
+  if requester and requester.valid then
+    local req_inv = requester.get_inventory(defines.inventory.chest)
+    if req_inv and req_inv.valid then
+      for _, item in pairs(req_inv.get_contents() or {}) do
+        local count = item.count or 0
+        if item.name and count > 0 then
+          local quality = Util.quality_name(item.quality)
+          local removed = req_inv.remove({
+            name = item.name,
+            count = count,
+            quality = quality
+          })
+          if removed > 0 then
+            M.insert_or_spill_item(workshop_data, {
+              name = item.name,
+              count = removed,
+              quality = quality
+            })
+          end
+        end
+      end
+    end
+  end
+
+  -- Also flush the workshop's input inventory if it exists.
+  local ok, input_inv = pcall(function()
+    return workshop.get_inventory(defines.inventory.crafter_input)
+  end)
+  if ok and input_inv and input_inv.valid then
+    for _, item in pairs(input_inv.get_contents() or {}) do
+      local count = item.count or 0
+      if item.name and count > 0 then
+        local quality = Util.quality_name(item.quality)
+        local removed = input_inv.remove({
+          name = item.name,
+          count = count,
+          quality = quality
+        })
+        if removed > 0 then
+          M.insert_or_spill_item(workshop_data, {
+            name = item.name,
+            count = removed,
+            quality = quality
+          })
+        end
+      end
+    end
+  end
 end
 
 function M.can_accept_job(workshop_data)
@@ -763,25 +881,12 @@ end
 
 function M.abandon_waiting_assignment(workshop_data, assignment, blocked)
   dbg(workshop_data, assignment, "ABANDON: " .. (blocked and blocked.reason or "unknown") .. " item=" .. (blocked and blocked.item or "?"))
-  local requester = workshop_data.companions and workshop_data.companions.requester
-  if requester and requester.valid then
-    Companions.clear_requester_requests(requester)
-  end
-
-  -- Collect any items still in the workshop's output inventory before
-  -- abandoning. Without this, crafted items can be stranded in the
-  -- assembling machine's output slot when the assignment is abandoned
-  -- mid-craft (e.g. crafting-stall detection).
-  if assignment then
-    M.collect_workshop_output_to_internal(workshop_data, assignment)
-    if assignment.internal_inventory then
-      M.output_internal_inventory(workshop_data, assignment)
-    end
-  end
 
   workshop_data.last_blocked_reason = blocked and blocked.reason or "missing-material"
   workshop_data.last_blocked_item = blocked and blocked.item or nil
   workshop_data.last_blocked_tick = game.tick
+  -- reset_workshop_assignment collects output, flushes internal inventory
+  -- to the provider, clears the recipe, and clears requester requests.
   M.reset_workshop_assignment(workshop_data)
   Status.set_idle_status(workshop_data.entity)
 end

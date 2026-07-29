@@ -1,3 +1,9 @@
+Version: 1.2.1
+Date: 2026-07-29
+  Bugfixes:
+    - Fixed workshops permanently stalling after assignment reset: reset_workshop_assignment now collects items from the output inventory, flushes the internal inventory to the provider, and clears the recipe. Previously the workshop kept its recipe set after stall detection or draining, allowing it to continue crafting with leftover fractional ingredients (e.g. Bob's Mods alloys) and filling the output inventory with uncollected items that blocked all future jobs.
+    - Fixed item loss when mining a workshop: all inventories (output, internal, requester chest, input) are now flushed to the provider before companions are destroyed. Previously mining the workshop destroyed the provider chest, losing all items trapped inside.
+
 Version: 1.2.0
 Date: 2026-07-16
   Bugfixes:
