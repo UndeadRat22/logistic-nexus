@@ -1,5 +1,6 @@
 local C = require("scripts.constants")
 local Util = require("scripts.util")
+local Alerts = require("scripts.alerts")
 local Circuits = require("scripts.circuits")
 local Demand = require("runtime.demand")
 local Plan = require("runtime.plan")
@@ -194,7 +195,13 @@ local function finish_cycle(frame)
     idle_count = #idle,
     assigned_count = assigned
   }
-  for _, target in ipairs(targets) do target.dispatch_blocked = nil end
+  for _, target in ipairs(targets) do
+    if target.dispatch_blocked or next(target.missing_materials or {}) then
+      local reason = next(target.missing_materials or {}) and "missing-material" or "blocked"
+      Alerts.alert_blocked_item(frame, exemplar_worker, target.name, reason, game.tick)
+    end
+    target.dispatch_blocked = nil
+  end
   frame.revision = (frame.revision or 0) + 1
 end
 
