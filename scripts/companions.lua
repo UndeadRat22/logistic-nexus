@@ -4,7 +4,7 @@
 local C = require("scripts.constants")
 local Util = require("scripts.util")
 local Status = require("scripts.status")
-local Network = require("scripts.network")
+local Network = require("runtime.network")
 
 local M = {}
 
@@ -89,7 +89,7 @@ function M.configure_requester(entity, trash_not_requested)
 end
 
 local function get_requester_section(requester, trash_not_requested)
-  local point = Network.get_requester_point(requester)
+  local point = Network.requester_point(requester)
   if not point then
     return nil
   end

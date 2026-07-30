@@ -25,6 +25,7 @@ stds.factorio_control = {
     "log",
     "prototypes",
     "rendering",
+    "remote",
     "script",
     "settings",
   },
@@ -73,4 +74,5 @@ files["prototypes/*.lua"].std = "lua52+factorio_data+factorio_common"
 
 -- Control-stage files.
 files["control.lua"].std = "lua52+factorio_control+factorio_common"
+files["runtime/*.lua"].std = "lua52+factorio_control+factorio_common"
 files["scripts/*.lua"].std = "lua52+factorio_control+factorio_common"

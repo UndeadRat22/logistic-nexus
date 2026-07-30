@@ -1,8 +1,8 @@
 {
   "name": "logistic-nexus",
-  "version": "1.2.3",
+  "version": "0.2.1",
   "title": "Logistic Nexus",
-  "author": "Valdas Rakutis (deadrat22), based on AG Mall by Andriy",
+  "author": "Valdas Rakutis (deadrat22), based on Logistic Nexus by Andriy",
   "factorio_version": "2.0",
   "dependencies": [
     "base >= 2.0",

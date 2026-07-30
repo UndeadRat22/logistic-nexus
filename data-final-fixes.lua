@@ -1,13 +1,25 @@
 -- Logistic Nexus
 -- Generate item-only recipe variants for recipes that normally need fluids.
 
-local DataStageUtil = require("prototypes.data_stage_util")
+local workshop = data.raw["assembling-machine"]["logistic-nexus-workshop"]
+local reference_assembler = data.raw["assembling-machine"]["assembling-machine-3"]
+if workshop and reference_assembler then
+  workshop.crafting_categories = table.deepcopy(reference_assembler.crafting_categories)
+end
 
 local PREFIX = "logistic-nexus-barrelled-"
 local BARREL_SIZE = 50
 local EMPTY_BARREL_ITEM = "barrel"
 local MAX_BARREL_BATCH = 1000
 local EPSILON = 0.000001
+local DISPLAY_PREFIX = "logistic-nexus-display-"
+
+local workshop_categories = {}
+local workshop = data.raw["assembling-machine"]
+    and data.raw["assembling-machine"]["logistic-nexus-workshop"]
+for _, category in pairs(workshop and workshop.crafting_categories or {}) do
+  workshop_categories[category] = true
+end
 
 local function starts_with(value, prefix)
   return string.sub(value, 1, #prefix) == prefix
@@ -124,6 +136,12 @@ local function make_barrelled_recipe(recipe)
     return nil
   end
 
+  -- Barrels substitute for fluid inputs; they must not turn recipes from
+  -- chemical plants or other unsupported machines into assembler recipes.
+  if not workshop_categories[recipe.category or "crafting"] then
+    return nil
+  end
+
   local products = fixed_item_products(recipe)
   if not products then
     return nil
@@ -222,7 +240,10 @@ local function make_barrelled_recipe(recipe)
 
   local main_product = recipe.main_product
   if not (main_product and products[main_product]) then
-    main_product = next(products)
+    for name in pairs(products) do
+      main_product = name
+      break
+    end
   end
 
   return {
@@ -246,13 +267,38 @@ end
 
 local generated_by_source = {}
 local generated = {}
+local display_products = {}
 
 for _, recipe in pairs(data.raw.recipe) do
+  for _, product in pairs(recipe_results(recipe)) do
+    local normalized = normalize_product(product)
+    if normalized.type == "item" and normalized.name then
+      display_products[normalized.name] = true
+    end
+  end
   local barrelled = make_barrelled_recipe(recipe)
   if barrelled then
     generated_by_source[recipe.name] = barrelled.name
     table.insert(generated, barrelled)
   end
+end
+
+for item_name in pairs(display_products) do
+  table.insert(generated, {
+    type = "recipe",
+    name = DISPLAY_PREFIX .. item_name,
+    category = "logistic-nexus-display",
+    enabled = true,
+    hidden = true,
+    hidden_in_factoriopedia = true,
+    hide_from_player_crafting = true,
+    hide_from_stats = true,
+    allow_decomposition = false,
+    energy_required = 1,
+    ingredients = {},
+    results = {{type = "item", name = item_name, amount = 1}},
+    main_product = item_name
+  })
 end
 
 if #generated > 0 then
@@ -278,54 +324,3 @@ for _, technology in pairs(data.raw.technology) do
     end
   end
 end
-
--- Ensure the Logistic Nexus workshop can craft recipes from mod-added categories.
--- Categories are collected from every recipe so item-only mod recipes are
--- supported without requiring mod authors to patch the workshop prototype.
-local function collect_categories(source, excluded_categories, categories)
-  if type(source) == "string" and source ~= "" and not excluded_categories[source] then
-    categories[source] = true
-  elseif type(source) == "table" then
-    for key, value in pairs(source) do
-      local category = type(key) == "string" and key or value
-      collect_categories(category, excluded_categories, categories)
-    end
-  end
-end
-
-local function apply_category_collection(entity_name)
-  local workshop = data.raw["assembling-machine"][entity_name]
-  if not workshop then
-    return
-  end
-
-  local setting_value = settings
-      and settings.startup
-      and settings.startup["logistic-nexus-excluded-categories"]
-      and settings.startup["logistic-nexus-excluded-categories"].value
-  local excluded_categories = DataStageUtil.parse_excluded_categories(setting_value)
-  local categories = {}
-
-  -- Keep categories already assigned to the workshop.
-  collect_categories(workshop.crafting_categories, excluded_categories, categories)
-
-  -- Collect primary and alternate categories from every recipe.
-  for _, recipe in pairs(data.raw.recipe) do
-    collect_categories(recipe.category or "crafting", excluded_categories, categories)
-    collect_categories(recipe.categories, excluded_categories, categories)
-  end
-
-  -- Inherit categories from the base assembling machine, which Space Age and
-  -- other mods may update in data-updates after our prototype was deep-copied.
-  local base_machine = data.raw["assembling-machine"]["assembling-machine-3"]
-  collect_categories(base_machine and base_machine.crafting_categories, excluded_categories, categories)
-
-  local category_list = {}
-  for category in pairs(categories) do
-    table.insert(category_list, category)
-  end
-  workshop.crafting_categories = category_list
-end
-
-apply_category_collection("logistic-nexus-workshop")
-apply_category_collection("logistic-nexus-workshop-mk2")

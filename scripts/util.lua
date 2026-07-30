@@ -165,12 +165,27 @@ end
 -- KEY GENERATORS
 ------------------------------------------------------------
 
+function M.brain_key_from_ids(force_index, surface_index, network_id)
+  return force_index .. "|" .. surface_index .. "|" .. network_id
+end
+
 function M.brain_key(network)
-  return network.force.name .. "|" .. network.network_id
+  local surface_index = 0
+  for _, cell in pairs(network.cells or {}) do
+    if cell.owner and cell.owner.valid then
+      surface_index = cell.owner.surface.index
+      break
+    end
+  end
+  return M.brain_key_from_ids(network.force.index, surface_index, network.network_id)
+end
+
+function M.controller_key(force_index, surface_index)
+  return force_index .. "|" .. surface_index
 end
 
 function M.construction_reservation_key(network, name, quality)
-  return network.network_id .. "|" .. M.item_key(name, quality)
+  return M.brain_key(network) .. "|" .. M.item_key(name, quality)
 end
 
 function M.construction_scan_key(surface_index, force_name, network_id)

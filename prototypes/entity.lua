@@ -6,6 +6,13 @@ local provider = table.deepcopy(data.raw["logistic-container"]["active-provider-
 local input_inserter = table.deepcopy(data.raw["inserter"]["fast-inserter"])
 local output_inserter = table.deepcopy(data.raw["inserter"]["fast-inserter"])
 
+data:extend({
+  {
+    type = "recipe-category",
+    name = "logistic-nexus-display"
+  }
+})
+
 workshop.name = "logistic-nexus-workshop"
 workshop.localised_name = {"entity-name.logistic-nexus-workshop"}
 workshop.localised_description = {"entity-description.logistic-nexus-workshop"}
@@ -15,25 +22,13 @@ workshop.minable = {
   mining_time = 0.3,
   result = "logistic-nexus-workshop"
 }
-workshop.fast_replaceable_group = "logistic-nexus-workshop"
+workshop.fast_replaceable_group = nil
 workshop.next_upgrade = nil
-workshop.allow_copy_paste = true
+workshop.allow_copy_paste = false
 workshop.crafting_speed = 1
+workshop.module_slots = 0
+workshop.allowed_effects = {}
 workshop.energy_usage = "750kW"
-
--- Module support is experimental. Disable slots by default until the GUI/click
--- interactions are fully reliable in Factorio 2.0.
-local modules_enabled = settings
-    and settings.startup
-    and settings.startup["logistic-nexus-enable-modules"]
-    and settings.startup["logistic-nexus-enable-modules"].value
-if modules_enabled then
-  workshop.module_slots = 4
-  workshop.allowed_effects = {"consumption", "speed", "productivity", "pollution"}
-else
-  workshop.module_slots = 0
-  workshop.allowed_effects = {}
-end
 workshop.fluid_boxes = nil
 workshop.fluid_boxes_off_when_no_fluid_recipe = nil
 workshop.show_recipe_icon = false
@@ -70,33 +65,6 @@ workshop.collision_box = {{-1.99, -1.99}, {1.99, 1.99}}
 workshop.selection_box = {{-2, -1}, {1, 2}}
 workshop.flags = workshop.flags or {}
 table.insert(workshop.flags, "hide-alt-info")
--- Select over the internal companion chests so the workshop GUI opens when clicked.
-workshop.selection_priority = 51
-
-local workshop_mk2 = table.deepcopy(workshop)
-workshop_mk2.name = "logistic-nexus-workshop-mk2"
-workshop_mk2.localised_name = {"entity-name.logistic-nexus-workshop-mk2"}
-workshop_mk2.localised_description = {"entity-description.logistic-nexus-workshop-mk2"}
-workshop_mk2.icon = "__logistic-nexus__/graphics/icons/logistic-nexus-workshop.png"
-workshop_mk2.minable = {
-  mining_time = 0.3,
-  result = "logistic-nexus-workshop-mk2"
-}
-workshop_mk2.fast_replaceable_group = "logistic-nexus-workshop"
-workshop_mk2.next_upgrade = nil
-workshop_mk2.allow_copy_paste = true
-workshop_mk2.crafting_speed = 2
-workshop_mk2.energy_usage = "1500kW"
-if modules_enabled then
-  workshop_mk2.module_slots = 6
-  workshop_mk2.allowed_effects = {"consumption", "speed", "productivity", "pollution"}
-else
-  workshop_mk2.module_slots = 0
-  workshop_mk2.allowed_effects = {}
-end
-workshop_mk2.selection_priority = 51
-
-workshop.next_upgrade = "logistic-nexus-workshop-mk2"
 
 map_display.name = "logistic-nexus-map-display"
 map_display.localised_name = {"entity-name.logistic-nexus-workshop"}
@@ -128,6 +96,7 @@ map_display.fluid_boxes = nil
 map_display.fluid_boxes_off_when_no_fluid_recipe = nil
 map_display.energy_source = {type = "void"}
 map_display.energy_usage = "1W"
+map_display.crafting_categories = {"logistic-nexus-display"}
 map_display.flags = map_display.flags or {}
 table.insert(map_display.flags, "not-blueprintable")
 table.insert(map_display.flags, "not-deconstructable")
@@ -160,6 +129,7 @@ world_display.fluid_boxes = nil
 world_display.fluid_boxes_off_when_no_fluid_recipe = nil
 world_display.energy_source = {type = "void"}
 world_display.energy_usage = "1W"
+world_display.crafting_categories = {"logistic-nexus-display"}
 world_display.flags = table.deepcopy(map_display.flags)
 
 requester.name = "logistic-nexus-requester"
@@ -222,7 +192,6 @@ output_inserter.flags = {
 
 data:extend({
   workshop,
-  workshop_mk2,
   map_display,
   world_display,
   requester,
