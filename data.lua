@@ -17,3 +17,32 @@ if unlock_tech and recipe then
 elseif recipe then
   recipe.enabled = true
 end
+
+-- MK2 workshop: dedicated technology with prerequisites, effects, and unit cost.
+local mk2_recipe = data.raw.recipe["logistic-nexus-workshop-mk2"]
+if mk2_recipe then
+  data:extend({
+    {
+      type = "technology",
+      name = "logistic-nexus-workshop-mk2",
+      localised_name = {"technology-name.logistic-nexus-workshop-mk2"},
+      localised_description = {"technology-description.logistic-nexus-workshop-mk2"},
+      icon = "__logistic-nexus__/graphics/icons/logistic-nexus-workshop.png",
+      icon_size = 64,
+      prerequisites = unlock_tech and {unlock_tech.name} or nil,
+      effects = {
+        {type = "unlock-recipe", recipe = "logistic-nexus-workshop-mk2"}
+      },
+      unit = {
+        count = 150,
+        ingredients = {
+          {"automation-science-pack", 1},
+          {"logistic-science-pack", 1},
+          {"chemical-science-pack", 1},
+          {"utility-science-pack", 1}
+        },
+        time = 30
+      }
+    }
+  })
+end

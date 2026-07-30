@@ -64,6 +64,40 @@ function M.aggregate(controller)
   return aggregate
 end
 
+-- Parses the comma-separated "logistic-nexus-excluded-categories" startup
+-- setting into a set of subgroup names. Blank or missing => empty set.
+function M.parse_excluded_subgroups()
+  local result = {}
+  local setting = settings and settings.startup
+      and settings.startup["logistic-nexus-excluded-categories"]
+  if not setting or type(setting.value) ~= "string" or setting.value == "" then
+    return result
+  end
+  for subgroup_name in string.gmatch(setting.value, "([^,]+)") do
+    local trimmed = subgroup_name:match("^%s*(.-)%s*$")
+    if trimmed ~= "" then result[trimmed] = true end
+  end
+  return result
+end
+
+-- Expands a set of subgroup names into a set of item names by scanning
+-- prototypes.item. Returns item names keyed to true.
+function M.items_in_excluded_subgroups(excluded_subgroups)
+  local items = {}
+  if not next(excluded_subgroups) then return items end
+  local protos = prototypes and prototypes.item
+  if not protos then return items end
+  for _, proto in pairs(protos) do
+    if proto.type == "item" and proto.subgroup then
+      local subgroup_name = proto.subgroup.name or proto.subgroup
+      if subgroup_name and excluded_subgroups[subgroup_name] then
+        items[proto.name] = true
+      end
+    end
+  end
+  return items
+end
+
 function M.effective_controls(controller)
   local circuit = M.aggregate(controller)
   local controls = {
@@ -77,6 +111,19 @@ function M.effective_controls(controller)
     controls.product_limit = C.DEFAULT_PRODUCT_LIMIT
   end
   controls.product_limit = math.max(1, math.min(C.MAX_CIRCUIT_PRODUCT_LIMIT, math.floor(controls.product_limit)))
+
+  -- ponytail: rebuild excluded set each cycle; prototype/setting scan is
+  -- cheap relative to a full logistic-network snapshot.
+  local excluded_items = {}
+  for name in pairs(M.items_in_excluded_subgroups(M.parse_excluded_subgroups())) do
+    excluded_items[name] = true
+  end
+  for key in pairs(controls.filters) do
+    local name = Util.split_item_key(key)
+    if name then excluded_items[name] = true end
+  end
+  controls.excluded_items = excluded_items
+
   controls.circuit = circuit
   return controls
 end

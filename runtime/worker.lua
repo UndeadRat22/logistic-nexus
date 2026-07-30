@@ -196,32 +196,34 @@ local function manifest_list(manifest)
   return Util.counts_to_ingredients(manifest)
 end
 
-local function root_frame(worker, target, quality)
+local function root_frame(worker, target, quality, craft_count)
+  craft_count = craft_count or 1
   local recipe, product_amount = Recipes.for_item(worker.entity.force, worker.entity, target)
   if not (recipe and product_amount) then return nil end
-  local ingredients = Recipes.ingredients(recipe, 1, quality)
-  local outputs = Recipes.outputs(recipe, 1, quality)
+  local ingredients = Recipes.ingredients(recipe, craft_count, quality)
+  local outputs = Recipes.outputs(recipe, craft_count, quality)
   if not (ingredients and outputs) then return nil end
   return {
     item = target,
     quality = quality,
     recipe_name = recipe.name,
-    crafts = 1,
+    crafts = craft_count,
     ingredients = ingredients,
     outputs = outputs,
-    product_amount = product_amount,
+    product_amount = product_amount * craft_count,
     final = true
   }
 end
 
-function M.assign(worker, target)
+function M.assign(worker, target, batch_count)
   if not M.is_idle(worker) then return false end
-  local frame = root_frame(worker, target.name, target.quality)
+  local frame = root_frame(worker, target.name, target.quality, batch_count)
   if not frame then return false end
   worker.job = {
     target = target.name,
     quality = target.quality or "normal",
     product_amount = frame.product_amount,
+    batch_count = batch_count or 1,
     stack = {frame},
     manifest = {},
     pending_frame = frame,

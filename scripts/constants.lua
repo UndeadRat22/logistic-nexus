@@ -4,8 +4,10 @@
 local M = {}
 
 M.WORKSHOP_NAME = "logistic-nexus-workshop"
+M.WORKSHOP_MK2_NAME = "logistic-nexus-workshop-mk2"
 M.WORKSHOP_NAMES = {
-  [M.WORKSHOP_NAME] = true
+  [M.WORKSHOP_NAME] = true,
+  [M.WORKSHOP_MK2_NAME] = true
 }
 M.MAP_DISPLAY_NAME = "logistic-nexus-map-display"
 M.WORLD_DISPLAY_NAME = "logistic-nexus-world-display"
@@ -39,6 +41,7 @@ M.IDLE_RESCAN_INTERVAL = 300
 M.CONTROLLER_REFRESH_INTERVAL = 120
 M.GUI_REFRESH_INTERVAL = 60
 M.CONSTRUCTION_BLOCK_BUDGET = 4
+M.MAX_BATCHES_DEFAULT = 5
 M.ALERT_COOLDOWN_TICKS = 300
 
 M.CONSTRUCTION_REQUEST_TYPES = {

@@ -63,6 +63,14 @@ local function missing_materials(blocked)
   return result
 end
 
+-- ponytail: guard every subscript; settings is nil in unit tests.
+local function max_batches_setting()
+  local setting = settings and settings.global
+    and settings.global["logistic-nexus-max-batches-per-job"]
+  if setting and setting.value then return setting.value end
+  return C.MAX_BATCHES_DEFAULT
+end
+
 local function craftable_targets(frame, shortages, workshop)
   local force = game.forces[frame.force_index]
   local targets = {}
@@ -114,7 +122,7 @@ local function assignment_order(targets, allocations, selected, selected_count, 
   return order
 end
 
-local function assign_idle(frame, idle, targets, supply, allocations, limit)
+local function assign_idle(frame, idle, targets, supply, allocations, limit, excluded, max_batches)
   if #idle == 0 or #targets == 0 then return 0 end
   local force = game.forces[frame.force_index]
   local assigned = 0
@@ -133,12 +141,14 @@ local function assign_idle(frame, idle, targets, supply, allocations, limit)
       if target.remaining > 0 and not target.dispatch_blocked
           and not (worker.blocked_item == target.name
             and game.tick - (worker.blocked_tick or 0) < C.BLOCKED_ITEM_TTL) then
-        local plan, blocked = Plan.ballpark(
+        local plan, blocked = Plan.ballpark_batch(
           worker.entity,
           force,
           target.name,
           target.quality,
-          supply
+          supply,
+          max_batches,
+          excluded
         )
         if plan then
           chosen, chosen_plan = target, plan
@@ -149,7 +159,7 @@ local function assign_idle(frame, idle, targets, supply, allocations, limit)
       end
     end
 
-    local accepted = chosen and Worker.assign(worker, chosen)
+    local accepted = chosen and Worker.assign(worker, chosen, chosen_plan.batch_count)
     if accepted then
       supply = chosen_plan.supply_after
       chosen.remaining = math.max(0, chosen.remaining - chosen_plan.product_amount)
@@ -184,7 +194,9 @@ local function finish_cycle(frame)
     candidates,
     supply,
     active_allocations(all),
-    cycle.controls.product_limit
+    cycle.controls.product_limit,
+    cycle.controls.excluded_items,
+    max_batches_setting()
   )
   frame.last_analysis = {
     tick = game.tick,

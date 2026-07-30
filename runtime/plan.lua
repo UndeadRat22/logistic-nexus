@@ -10,14 +10,22 @@ local function consume(counts, key, amount)
   return used
 end
 
-function M.ballpark(workshop, force, target_name, quality, supply)
+function M.ballpark(workshop, force, target_name, quality, supply, excluded, craft_count)
+  craft_count = craft_count or 1
   local ledger = Util.copy_counts(supply)
   local local_buffer, requests, steps = {}, {}, {}
   local trail = {}
   quality = Util.quality_name(quality)
 
+  if excluded and excluded[target_name] then
+    return nil, {reason = "excluded", item = {name = target_name, quality = quality, amount = 1}}
+  end
+
   local satisfy
   satisfy = function(name, amount, item_quality)
+    if excluded and excluded[name] then
+      return false, {reason = "excluded", item = {name = name, quality = item_quality, amount = amount}}
+    end
     local key = Util.item_key(name, item_quality)
     amount = amount - consume(local_buffer, key, amount)
     if amount <= 0 then return true end
@@ -73,10 +81,10 @@ function M.ballpark(workshop, force, target_name, quality, supply)
   if not (root_recipe and product_amount) then
     return nil, {reason = "uncraftable", item = {name = target_name, quality = quality, amount = 1}}
   end
-  local root_ingredients = Recipes.ingredients(root_recipe, 1, quality)
-  local root_outputs = Recipes.outputs(root_recipe, 1, quality)
+  local root_ingredients = Recipes.ingredients(root_recipe, craft_count, quality)
+  local root_outputs = Recipes.outputs(root_recipe, craft_count, quality)
   if not (root_ingredients and root_outputs) then
-    return nil, {reason = "unsupported", item = {name = target_name, quality = quality, amount = 1}}
+    return nil, {reason = "unsupported", item = {name = target_name, quality = quality, amount = craft_count}}
   end
   for key, amount in pairs(root_ingredients) do
     local name, ingredient_quality = Util.split_item_key(key)
@@ -87,7 +95,7 @@ function M.ballpark(workshop, force, target_name, quality, supply)
     item = target_name,
     quality = quality,
     recipe_name = root_recipe.name,
-    crafts = 1,
+    crafts = craft_count,
     ingredients = root_ingredients,
     outputs = root_outputs,
     final = true
@@ -101,12 +109,36 @@ function M.ballpark(workshop, force, target_name, quality, supply)
   return {
     target = target_name,
     quality = quality,
-    product_amount = product_amount,
+    product_amount = product_amount * craft_count,
+    batch_count = craft_count,
     requests = requests,
     steps = steps,
     supply_after = ledger,
     supply_used = used
   }
+end
+
+-- Binary-search for the maximum number of batches (1..max_batches) whose
+-- ingredients the supply can cover. Feasibility is monotonic: if N batches
+-- fit, so do all counts below N, since fewer batches need less supply.
+-- Returns the highest-feasible plan, or nil when even a single batch fails.
+function M.ballpark_batch(workshop, force, target_name, quality, supply, max_batches, excluded)
+  max_batches = max_batches or 1
+  if max_batches <= 1 then
+    return M.ballpark(workshop, force, target_name, quality, supply, excluded, 1)
+  end
+  local low, high, best = 1, max_batches, nil
+  while low <= high do
+    local mid = math.floor((low + high) / 2)
+    local plan = M.ballpark(workshop, force, target_name, quality, supply, excluded, mid)
+    if plan then
+      best = plan
+      low = mid + 1
+    else
+      high = mid - 1
+    end
+  end
+  return best
 end
 
 return M

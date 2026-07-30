@@ -1,10 +1,14 @@
 -- Logistic Nexus
 -- Generate item-only recipe variants for recipes that normally need fluids.
 
-local workshop = data.raw["assembling-machine"]["logistic-nexus-workshop"]
 local reference_assembler = data.raw["assembling-machine"]["assembling-machine-3"]
-if workshop and reference_assembler then
-  workshop.crafting_categories = table.deepcopy(reference_assembler.crafting_categories)
+if reference_assembler then
+  for _, workshop_name in ipairs({"logistic-nexus-workshop", "logistic-nexus-workshop-mk2"}) do
+    local workshop = data.raw["assembling-machine"][workshop_name]
+    if workshop then
+      workshop.crafting_categories = table.deepcopy(reference_assembler.crafting_categories)
+    end
+  end
 end
 
 local PREFIX = "logistic-nexus-barrelled-"
@@ -321,6 +325,17 @@ for _, technology in pairs(data.raw.technology) do
         type = "unlock-recipe",
         recipe = recipe_name
       })
+    end
+  end
+end
+
+-- MK2 recipe inserter: stack-inserter (Space Age) or bulk-inserter (base)
+local mk2_recipe = data.raw.recipe["logistic-nexus-workshop-mk2"]
+if mk2_recipe then
+  local inserter_name = mods and mods["space-age"] and "stack-inserter" or "bulk-inserter"
+  for _, ingredient in pairs(mk2_recipe.ingredients or {}) do
+    if ingredient.name == "stack-inserter" or ingredient.name == "bulk-inserter" then
+      ingredient.name = inserter_name
     end
   end
 end

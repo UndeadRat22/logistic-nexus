@@ -66,6 +66,19 @@ workshop.selection_box = {{-2, -1}, {1, 2}}
 workshop.flags = workshop.flags or {}
 table.insert(workshop.flags, "hide-alt-info")
 
+-- MK2: same shell, faster crafting and module slots for upgrades.
+local workshop_mk2 = table.deepcopy(workshop)
+workshop_mk2.name = "logistic-nexus-workshop-mk2"
+workshop_mk2.localised_name = {"entity-name.logistic-nexus-workshop-mk2"}
+workshop_mk2.localised_description = {"entity-description.logistic-nexus-workshop-mk2"}
+workshop_mk2.minable = {
+  mining_time = 0.3,
+  result = "logistic-nexus-workshop-mk2"
+}
+workshop_mk2.crafting_speed = 1.5
+workshop_mk2.module_slots = 4
+workshop_mk2.allowed_effects = {"speed", "productivity", "consumption", "quality"}
+
 map_display.name = "logistic-nexus-map-display"
 map_display.localised_name = {"entity-name.logistic-nexus-workshop"}
 map_display.minable = nil
@@ -192,6 +205,7 @@ output_inserter.flags = {
 
 data:extend({
   workshop,
+  workshop_mk2,
   map_display,
   world_display,
   requester,
