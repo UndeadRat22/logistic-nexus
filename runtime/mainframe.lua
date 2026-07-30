@@ -129,7 +129,9 @@ local function assign_idle(frame, idle, targets, supply, allocations, limit)
       limit
     )) do
       local target = targets[index]
-      if target.remaining > 0 and not target.dispatch_blocked then
+      if target.remaining > 0 and not target.dispatch_blocked
+          and not (worker.blocked_item == target.name
+            and game.tick - (worker.blocked_tick or 0) < C.BLOCKED_ITEM_TTL) then
         local plan, blocked = Plan.ballpark(
           worker.entity,
           force,

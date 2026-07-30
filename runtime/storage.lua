@@ -36,6 +36,7 @@ function M.init()
   root.mainframes = root.mainframes or {}
   root.worker_due = root.worker_due or {}
   root.upgrades = root.upgrades or {}
+  root.construction_reservations = root.construction_reservations or {}
   root.open_guis = root.open_guis or {}
   root.last_topology_tick = root.last_topology_tick or -1
   root.next_topology_tick = root.next_topology_tick or 0

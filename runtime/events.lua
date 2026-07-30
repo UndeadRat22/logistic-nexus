@@ -90,6 +90,8 @@ function M.on_built(event)
   if entity and entity.valid and C.WORKSHOP_NAMES[entity.name] then
     Registration.register(entity)
   end
+  local Reservations = require("runtime.construction_reservations")
+  Reservations.release_for_built_entity(entity)
 end
 
 function M.on_removed(event)

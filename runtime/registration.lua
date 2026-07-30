@@ -1,5 +1,4 @@
 local C = require("scripts.constants")
-local Util = require("scripts.util")
 local Companions = require("scripts.companions")
 local Status = require("scripts.status")
 local Recipes = require("runtime.recipes")
@@ -13,33 +12,6 @@ local function inventory(entity, index)
   if not (entity and entity.valid) then return nil end
   local ok, result = pcall(function() return entity.get_inventory(index) end)
   return ok and result and result.valid and result or nil
-end
-
-local function destination_insert(destination, stack)
-  if not (destination and destination.valid and stack and stack.count > 0) then return 0 end
-  local ok, inserted = pcall(function() return destination.insert(stack) end)
-  return ok and inserted or 0
-end
-
-local function drain(source, destination, surface, position)
-  if not (source and source.valid) then return end
-  for _, item in pairs(source.get_contents() or {}) do
-    local stack = Util.stack_definition(item.name, item.count, item.quality)
-    local removed = source.remove(stack)
-    if removed > 0 then
-      stack.count = removed
-      local inserted = destination_insert(destination, stack)
-      if inserted < removed and surface and position then
-        stack.count = removed - inserted
-        surface.spill_item_stack({
-          position = position,
-          stack = stack,
-          enable_looted = true,
-          allow_belts = false
-        })
-      end
-    end
-  end
 end
 
 local function has_legacy_work(legacy)
@@ -97,21 +69,7 @@ function M.unregister(entity, destination)
   local surface = entity.valid and entity.surface or nil
   local position = entity.valid and entity.position or nil
 
-  for key, count in pairs(worker.pending_returns or {}) do
-    local name, quality = Util.split_item_key(key)
-    local stack = Util.stack_definition(name, count, quality)
-    local inserted = destination_insert(destination, stack)
-    if inserted < count and surface and position then
-      stack.count = count - inserted
-      surface.spill_item_stack({position = position, stack = stack, enable_looted = true, allow_belts = false})
-    end
-  end
-  for _, companion in pairs(worker.companions or {}) do
-    drain(inventory(companion, defines.inventory.chest), destination, surface, position)
-  end
-  drain(inventory(entity, defines.inventory.crafter_input), destination, surface, position)
-  drain(inventory(entity, defines.inventory.crafter_output), destination, surface, position)
-  drain(inventory(entity, defines.inventory.assembling_machine_modules), destination, surface, position)
+  Worker.flush_inventories(worker, destination, surface, position)
 
   Status.destroy_goal_sprite(worker)
   Companions.destroy_companions(worker)

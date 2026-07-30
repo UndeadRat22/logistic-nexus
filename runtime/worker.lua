@@ -1,3 +1,4 @@
+local C = require("scripts.constants")
 local Util = require("scripts.util")
 local Status = require("scripts.status")
 local Companions = require("scripts.companions")
@@ -6,6 +7,30 @@ local Network = require("runtime.network")
 local Recipes = require("runtime.recipes")
 
 local M = {}
+
+-- Valid worker.job.state transitions. begin_abort() bypasses this table
+-- (purging is always reachable). adapting also reaches awaiting_delivery
+-- when coverage completes mid-adaptation.
+local VALID_TRANSITIONS = {
+  planning = {dispatch_wait = true},
+  dispatch_wait = {awaiting_delivery = true, adapting = true},
+  awaiting_delivery = {adapting = true, crafting = true},
+  adapting = {planning = true, awaiting_delivery = true},
+  crafting = {crafting = true, purging = true},
+  purging = {},
+}
+
+local function transition_state(job, new_state)
+  local allowed = VALID_TRANSITIONS[job.state]
+  if not (allowed and allowed[new_state]) then
+    error(("invalid worker state transition: %s -> %s"):format(
+      tostring(job.state), tostring(new_state)), 2)
+  end
+  job.state = new_state
+end
+
+M.VALID_TRANSITIONS = VALID_TRANSITIONS
+M.transition_state = transition_state
 
 local function inventory(worker, index)
   local entity = worker and worker.entity
@@ -22,6 +47,42 @@ end
 local function provider(worker)
   local value = worker.companions and worker.companions.provider
   return value and value.valid and value or nil
+end
+
+local function chest_inventory(entity)
+  if not (entity and entity.valid) then return nil end
+  local ok, value = pcall(function() return entity.get_inventory(defines.inventory.chest) end)
+  return ok and value and value.valid and value or nil
+end
+
+local function destination_insert(destination, stack)
+  if not (destination and destination.valid and stack and stack.count > 0) then return 0 end
+  local ok, inserted = pcall(function() return destination.insert(stack) end)
+  return ok and inserted or 0
+end
+
+-- Moves every stack from `source` into `destination`; anything that does
+-- not fit is spilled on the ground so no items are lost when a worker is
+-- torn down. Distinct from transfer_all, which returns overflow to source.
+local function drain(source, destination, surface, position)
+  if not (source and source.valid) then return end
+  for _, item in pairs(source.get_contents() or {}) do
+    local stack = Util.stack_definition(item.name, item.count, item.quality)
+    local removed = source.remove(stack)
+    if removed > 0 then
+      stack.count = removed
+      local inserted = destination_insert(destination, stack)
+      if inserted < removed and surface and position then
+        stack.count = removed - inserted
+        surface.spill_item_stack({
+          position = position,
+          stack = stack,
+          enable_looted = true,
+          allow_belts = false
+        })
+      end
+    end
+  end
 end
 
 local function transfer_all(source, destination)
@@ -171,9 +232,13 @@ function M.promised_output(worker)
   return job.target, job.quality, job.product_amount or 1
 end
 
-local function begin_abort(worker)
+local function begin_abort(worker, blocked_item)
   worker.job.aborting = true
   worker.job.state = "purging"
+  if blocked_item then
+    worker.blocked_item = blocked_item
+    worker.blocked_tick = game.tick
+  end
   local requester = worker.companions and worker.companions.requester
   if requester and requester.valid then Companions.freeze_requester_batch(requester) end
   Status.set_blocked_status(worker.entity)
@@ -190,7 +255,7 @@ local function process_planning(worker)
     begin_abort(worker)
     return
   end
-  job.state = "dispatch_wait"
+  transition_state(job, "dispatch_wait")
   Status.set_finishing_status(worker.entity, job.target)
 end
 
@@ -209,10 +274,10 @@ local function process_verifying(worker)
   update_progress(job, covered_total, incoming_total)
   if next(uncovered) then
     job.uncovered = uncovered
-    job.state = "adapting"
+    transition_state(job, "adapting")
   else
     job.uncovered = nil
-    job.state = "awaiting_delivery"
+    transition_state(job, "awaiting_delivery")
   end
 end
 
@@ -222,7 +287,7 @@ local function process_adapting(worker)
   update_progress(job, covered_total, incoming_total)
   if not next(uncovered) then
     job.uncovered = nil
-    job.state = "awaiting_delivery"
+    transition_state(job, "awaiting_delivery")
     return
   end
   job.uncovered = uncovered
@@ -235,7 +300,7 @@ local function process_adapting(worker)
   for key in pairs(uncovered) do keys[#keys + 1] = key end
   table.sort(keys)
   local key = keys[1]
-  if not key then job.state = "planning"; return end
+  if not key then transition_state(job, "planning"); return end
   local missing = job.uncovered[key]
   local name, quality = Util.split_item_key(key)
   for _, frame in ipairs(job.stack) do
@@ -261,7 +326,7 @@ local function process_adapting(worker)
   job.stack[#job.stack + 1] = frame
   job.pending_frame = frame
   job.uncovered = nil
-  job.state = "planning"
+  transition_state(job, "planning")
 end
 
 local function process_awaiting(worker)
@@ -270,13 +335,13 @@ local function process_awaiting(worker)
   update_progress(job, covered_total, incoming_total)
   if next(uncovered) then
     job.uncovered = uncovered
-    job.state = "adapting"
+    transition_state(job, "adapting")
     return
   end
   if exact_manifest(worker) then
     local requester = worker.companions and worker.companions.requester
     Companions.freeze_requester_batch(requester)
-    job.state = "crafting"
+    transition_state(job, "crafting")
     job.current_frame = nil
   end
 end
@@ -286,7 +351,7 @@ local function process_crafting(worker)
   local frame = job.current_frame
   if not frame then
     frame = job.stack[#job.stack]
-    if not frame then job.state = "purging"; return end
+    if not frame then transition_state(job, "purging"); return end
     if not set_recipe(worker, frame) then
       begin_abort(worker)
       return
@@ -294,11 +359,26 @@ local function process_crafting(worker)
     job.current_frame = frame
     frame.load_remaining = Util.copy_counts(frame.ingredients)
     job.finished_target = (worker.entity.products_finished or 0) + (frame.crafts or 1)
+    job.step_stall_tick = nil
+    job.last_step_check = worker.entity.products_finished or 0
   end
   if #job.stack > 1
       and not transfer_all(worker.entity.get_output_inventory(), requester_inventory(worker)) then return end
   if not load_ingredients(worker, frame.load_remaining) then begin_abort(worker); return end
   if (worker.entity.products_finished or 0) < (job.finished_target or math.huge) then
+    local progress = worker.entity.crafting_progress or 0
+    local finished = worker.entity.products_finished or 0
+    if progress > 0 then
+      job.step_stall_tick = nil
+    elseif job.last_step_check ~= finished then
+      job.step_stall_tick = game.tick
+    elseif not job.step_stall_tick then
+      job.step_stall_tick = game.tick
+    elseif game.tick - job.step_stall_tick >= C.CRAFTING_STALL_TICKS then
+      begin_abort(worker, job.target)
+      return
+    end
+    job.last_step_check = finished
     Status.set_working_status(worker.entity, job.target, #job.stack)
     return
   end
@@ -310,7 +390,7 @@ local function process_crafting(worker)
     set_recipe(worker, nil)
   else
     job.final_completed = true
-    job.state = "purging"
+    transition_state(job, "purging")
   end
 end
 
@@ -387,6 +467,36 @@ function M.force_purge(worker, legacy_assignment)
     manifest = {}
   }
   worker.state = "busy"
+end
+
+-- Flush every worker-held inventory to `destination` (the loot buffer for a
+-- mined workshop), spilling overflow on the ground. Called by
+-- Registration.unregister before companions are destroyed so no items are
+-- lost. Clears the job so intermediate outputs are not stranded.
+function M.flush_inventories(worker, destination, surface, position)
+  if not worker then return end
+  for key, count in pairs(worker.pending_returns or {}) do
+    local name, quality = Util.split_item_key(key)
+    local stack = Util.stack_definition(name, count, quality)
+    local inserted = destination_insert(destination, stack)
+    if inserted < count and surface and position then
+      stack.count = count - inserted
+      surface.spill_item_stack({
+        position = position,
+        stack = stack,
+        enable_looted = true,
+        allow_belts = false
+      })
+    end
+  end
+  worker.pending_returns = {}
+  for _, companion in pairs(worker.companions or {}) do
+    drain(chest_inventory(companion), destination, surface, position)
+  end
+  drain(inventory(worker, defines.inventory.crafter_input), destination, surface, position)
+  drain(inventory(worker, defines.inventory.crafter_output), destination, surface, position)
+  drain(inventory(worker, defines.inventory.assembling_machine_modules), destination, surface, position)
+  worker.job = nil
 end
 
 return M

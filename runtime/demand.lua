@@ -1,6 +1,7 @@
 local C = require("scripts.constants")
 local Util = require("scripts.util")
 local Network = require("runtime.network")
+local Reservations = require("runtime.construction_reservations")
 
 local M = {}
 
@@ -178,7 +179,8 @@ function M.finalize(cycle)
     local stock = math.min(requested, cycle.supply[key] or 0)
     cycle.supply[key] = math.max(0, (cycle.supply[key] or 0) - stock)
     local active = cycle.active_outputs[key] or 0
-    local missing = math.max(0, requested - stock - active)
+    local reserved = Reservations.get(cycle.frame_key, key)
+    local missing = math.max(0, requested - stock - active - reserved)
     if missing > 0 then
       local name, quality = Util.split_item_key(key)
       shortages[#shortages + 1] = {
