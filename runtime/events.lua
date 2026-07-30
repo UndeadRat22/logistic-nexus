@@ -6,6 +6,7 @@ local Registration = require("runtime.registration")
 local Storage = require("runtime.storage")
 local Topology = require("runtime.topology")
 local Worker = require("runtime.worker")
+local DebugCommands = require("scripts.debug_commands")
 
 local M = {}
 
@@ -160,6 +161,7 @@ function M.register_events()
   if script.active_mods["logistic-nexus-integration-tests"] then
     remote.add_interface("logistic-nexus-integration", {snapshot = test_snapshot})
   end
+  DebugCommands.register_commands()
   script.on_init(M.on_init)
   script.on_configuration_changed(M.on_configuration_changed)
   script.on_event({

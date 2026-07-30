@@ -32,6 +32,22 @@ end
 M.VALID_TRANSITIONS = VALID_TRANSITIONS
 M.transition_state = transition_state
 
+-- ponytail: guard every subscript; settings is nil in unit tests.
+local function dbg(worker, msg)
+  if not (settings and settings.global
+      and settings.global["logistic-nexus-debug-logging"]
+      and settings.global["logistic-nexus-debug-logging"].value) then return end
+  local job = worker and worker.job
+  log(string.format("[LN-DBG] tick=%d state=%s target=%s craft=%.3f finished=%d %s",
+    game.tick,
+    tostring(job and job.state),
+    tostring(job and job.target),
+    (worker.entity and worker.entity.crafting_progress) or 0,
+    (worker.entity and worker.entity.products_finished) or 0,
+    msg or ""))
+end
+M.dbg = dbg
+
 local function inventory(worker, index)
   local entity = worker and worker.entity
   if not (entity and entity.valid) then return nil end
@@ -233,6 +249,7 @@ function M.promised_output(worker)
 end
 
 local function begin_abort(worker, blocked_item)
+  dbg(worker, "begin_abort" .. (blocked_item and (" blocked=" .. blocked_item) or ""))
   worker.job.aborting = true
   worker.job.state = "purging"
   if blocked_item then
@@ -246,6 +263,7 @@ end
 
 local function process_planning(worker)
   local job = worker.job
+  dbg(worker, "process_planning")
   if job.pending_frame then
     add_counts(job.manifest, job.pending_frame.ingredients)
     job.pending_frame = nil
@@ -348,6 +366,7 @@ end
 
 local function process_crafting(worker)
   local job = worker.job
+  dbg(worker, "process_crafting")
   local frame = job.current_frame
   if not frame then
     frame = job.stack[#job.stack]
@@ -395,6 +414,7 @@ local function process_crafting(worker)
 end
 
 local function process_purging(worker)
+  dbg(worker, "process_purging")
   local target = provider(worker)
   if not target then Status.set_blocked_status(worker.entity); return end
   local complete = true
