@@ -34,7 +34,7 @@ package: test
 	@rm -rf $(PACKAGE_DIR) $(RELEASES_DIR)
 	@mkdir -p $(RELEASES_DIR)
 	@mkdir -p $(PACKAGE_DIR)
-	@cp -r changelog.txt control.lua data-final-fixes.lua data.lua graphics info.json locale NOTICE.md prototypes scripts settings.lua $(PACKAGE_DIR)/
+	@cp -r changelog.txt control.lua data-final-fixes.lua data.lua graphics info.json locale NOTICE.md prototypes scripts settings.lua thumbnail.png $(PACKAGE_DIR)/
 	@test -f LICENSE.md && cp LICENSE.md $(PACKAGE_DIR)/ || true
 	@test -f README.md && cp README.md $(PACKAGE_DIR)/ || true
 	@zip -r $(PACKAGE_DIR).zip $(PACKAGE_DIR) >/dev/null

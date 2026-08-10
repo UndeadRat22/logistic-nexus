@@ -6,6 +6,8 @@ Date: 2026-08-10
     - Product probability screening accepts 2.1's independent_probability in addition to the legacy probability key.
     - Module inventory access now uses defines.inventory.crafter_modules; goal sprite displays use disabled_by_script instead of the removed LuaEntity::active write.
     - Recipe category trace output reads LuaRecipe::categories.
+  Bugfixes:
+    - Fixed workshop entity graphics failing to load on 2.1: the reworked assembling machine graphics use 64-frame layers while the workshop sheets hold 32 frames, and Factorio now rejects animations whose layers have mismatched frame counts. The workshop animation is now defined self-contained with both layers explicitly 32-frame.
 
 Version: 1.2.3
 Date: 2026-07-29
