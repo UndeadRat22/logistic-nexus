@@ -80,7 +80,8 @@ function M.debug_mall_item(player, item_name)
         end
         player.print("Logistic Nexus debug: workshop crafting_categories: [" .. cat_str .. "]")
         if source_recipe.valid then
-          local src_cat = source_recipe.category
+          -- 2.1 replaced LuaRecipe::category with LuaRecipe::categories (list).
+          local src_cat = source_recipe.categories and source_recipe.categories[1]
           local src_cat_str = src_cat and tostring(src_cat) or ""
           player.print("Logistic Nexus debug: recipe category: [" .. src_cat_str .. "]")
           local has_cat = false

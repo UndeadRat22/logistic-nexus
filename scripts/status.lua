@@ -187,7 +187,7 @@ function M.set_goal_sprite(workshop_data, item_name, recipe_name, quality)
     })
     if map_display and map_display.valid then
       map_display.set_recipe(recipe_name, quality)
-      map_display.active = false
+      map_display.disabled_by_script = true
     end
   end)
 
@@ -200,7 +200,7 @@ function M.set_goal_sprite(workshop_data, item_name, recipe_name, quality)
     })
     if world_display and world_display.valid then
       world_display.set_recipe(recipe_name, quality)
-      world_display.active = false
+      world_display.disabled_by_script = true
     end
   end)
 

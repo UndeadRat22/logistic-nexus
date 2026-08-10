@@ -11,6 +11,16 @@ local M = {}
 -- INTERNAL CRAFT PLAN
 ------------------------------------------------------------
 
+-- 2.1 replaced LuaRecipe::category with LuaRecipe::categories (list).
+-- Only used for trace output; falls back to the legacy .category in mocks.
+local function category_label(recipe)
+  local categories = recipe.categories
+  if categories and categories[1] then
+    return categories[1]
+  end
+  return recipe.category
+end
+
 local function build_plan_for_batches(
   workshop,
   network,
@@ -45,7 +55,7 @@ local function build_plan_for_batches(
   end
 
   log_trace(0, "Recipe: " .. recipe.name
-      .. " (category: " .. tostring(recipe.category)
+      .. " (category: " .. tostring(category_label(recipe))
       .. ", produces: " .. tostring(product_amount) .. ")")
 
   local root_ingredients = Recipes.aggregate_recipe_ingredients(recipe, batch_count, quality)
@@ -196,7 +206,7 @@ local function build_plan_for_batches(
     trail[key] = true
     local craft_count = math.ceil(amount / child_product_amount)
     log_trace(level, "Craft using " .. child_recipe.name
-        .. " (category: " .. tostring(child_recipe.category)
+        .. " (category: " .. tostring(category_label(child_recipe))
         .. ", produces: " .. tostring(child_product_amount) .. ")")
     log_trace(level, "Craft count: " .. craft_count)
     local produced = {}

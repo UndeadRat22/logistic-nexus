@@ -26,7 +26,9 @@ local function normalize_product(product)
     type = product.type or "item",
     name = product.name or product[1],
     amount = product.amount or product[2] or 1,
-    probability = product.probability,
+    -- 2.1 renamed ItemProductPrototype::probability to
+    -- ProductPrototypeBase::independent_probability; accept both.
+    probability = product.probability or product.independent_probability,
     amount_min = product.amount_min,
     amount_max = product.amount_max
   }
@@ -236,7 +238,8 @@ local function make_barrelled_recipe(recipe)
     hide_from_stats = true,
     allow_decomposition = false,
     allow_productivity = false,
-    category = "crafting",
+    -- 2.1 replaced RecipePrototype::category with ::categories (list).
+    categories = {"crafting"},
     energy_required = (recipe.energy_required or 0.5) * batch_multiplier,
     ingredients = ingredients,
     results = results,

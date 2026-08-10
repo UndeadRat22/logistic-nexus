@@ -6,7 +6,7 @@ local helpers = require("spec.helpers")
 helpers.install_globals()
 
 -- The workshop module touches the assembling-machine module inventory.
-_G.defines.inventory.assembling_machine_modules = "assembling_machine_modules"
+_G.defines.inventory.crafter_modules = "crafter_modules"
 
 local C = require("scripts.constants")
 local Util = require("scripts.util")
@@ -215,7 +215,7 @@ local function make_workshop_entity(opts)
   function entity.get_inventory(index)
     if index == defines.inventory.crafter_input then
       return entity._input_inventory
-    elseif index == defines.inventory.assembling_machine_modules then
+    elseif index == defines.inventory.crafter_modules then
       return entity._module_inventory
     end
     return nil

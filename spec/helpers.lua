@@ -162,7 +162,7 @@ function M.make_data_raw(recipes)
         ["transport-belt"] = {
           type = "recipe",
           name = "transport-belt",
-          category = "pressing",
+          categories = {"hand-crafting"},
           ingredients = {{type = "item", name = "iron-plate", amount = 1}},
           results = {{type = "item", name = "transport-belt", amount = 1}}
         },
