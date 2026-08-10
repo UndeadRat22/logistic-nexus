@@ -22,9 +22,9 @@ test:
 
 test-real:
 	ifeq ($(FACTORIO_PATH),)
-		npx factorio-test run -p . --mods quality
+		npx factorio-test run -p . --mods quality,recycler
 	else
-		npx factorio-test run -p . --factorio-path $(FACTORIO_PATH) --mods quality
+		npx factorio-test run -p . --factorio-path $(FACTORIO_PATH) --mods quality,recycler
 	endif
 
 test-and-lint: test lint

@@ -48,19 +48,33 @@ workshop.circuit_connector = circuit_connector_definitions.create_vector(
   }
 )
 workshop.graphics_set = table.deepcopy(data.raw["assembling-machine"]["assembling-machine-1"].graphics_set)
-workshop.graphics_set.animation.layers[1].filename =
-  "__logistic-nexus__/graphics/entity/logistic-nexus/logistic-nexus.png"
-workshop.graphics_set.animation.layers[1].width = 278
-workshop.graphics_set.animation.layers[1].height = 290
-workshop.graphics_set.animation.layers[1].shift = util.by_pixel(0, 2)
-workshop.graphics_set.animation.layers[2].filename =
-  "__logistic-nexus__/graphics/entity/logistic-nexus/logistic-nexus-shadow.png"
-workshop.graphics_set.animation.layers[2].width = 264
-workshop.graphics_set.animation.layers[2].height = 247
-workshop.graphics_set.animation.layers[2].frame_count = 32
-workshop.graphics_set.animation.layers[2].line_length = 8
-workshop.graphics_set.animation.layers[2].repeat_count = nil
-workshop.graphics_set.animation.layers[2].shift = util.by_pixel(8.5, 5)
+-- Define the animation from scratch instead of patching inherited layers: 2.1's
+-- reworked assembling-machine-1 graphics use 64 frames per layer, while this
+-- mod's sheets hold 32 (see SPRITE-LAYOUT.md). Factorio rejects animations
+-- whose layers have mismatched frame counts, so set both explicitly.
+workshop.graphics_set.animation = {
+  layers = {
+    {
+      filename = "__logistic-nexus__/graphics/entity/logistic-nexus/logistic-nexus.png",
+      width = 278,
+      height = 290,
+      frame_count = 32,
+      line_length = 8,
+      shift = util.by_pixel(0, 2),
+      scale = 0.5
+    },
+    {
+      filename = "__logistic-nexus__/graphics/entity/logistic-nexus/logistic-nexus-shadow.png",
+      width = 264,
+      height = 247,
+      frame_count = 32,
+      line_length = 8,
+      draw_as_shadow = true,
+      shift = util.by_pixel(8.5, 5),
+      scale = 0.5
+    }
+  }
+}
 
 -- The entity owns a square 4x4 area. Its 3x3 artwork and selection area are
 -- shifted into the lower-left, leaving the top row and right column reserved.
